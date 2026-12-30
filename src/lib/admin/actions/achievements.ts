@@ -26,7 +26,7 @@ export async function saveAchievement(_prev: ActionState, fd: FormData): Promise
     id: finalId,
     title: data.title,
     issuer: data.issuer,
-    platform: data.platform,
+    level: data.level,
     description: data.description ?? "",
     imageUrl: data.imageUrl,
     date: data.date ? data.date.toISOString().slice(0, 10) : null,

@@ -1,3 +1,5 @@
+export const COMPETITION_LEVELS = ["International", "National", "Provincial", "City / Regency", "Internal"] as const;
+
 /** Proof score scale used by the admin: 0–10. 7+ is shown largest, 4–6 large. */
 export const PROOF_SCORE_MAX = 10;
 

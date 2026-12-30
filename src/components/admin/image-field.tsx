@@ -15,7 +15,7 @@ export async function uploadFile(file: File): Promise<{ url: string; name: strin
   return json;
 }
 
-export function ImageField({ name, defaultValue }: { name: string; defaultValue?: string | null }) {
+export function ImageField({ name, defaultValue, onUploadingChange }: { name: string; defaultValue?: string | null; onUploadingChange?: (uploading: boolean) => void }) {
   const [value, setValue] = useState(defaultValue ?? "");
   const [busy, setBusy] = useState(false);
   const embedded = value.startsWith("data:");
@@ -46,12 +46,14 @@ export function ImageField({ name, defaultValue }: { name: string; defaultValue?
                 const f = e.target.files?.[0];
                 if (!f) return;
                 setBusy(true);
+                onUploadingChange?.(true);
                 try {
                   setValue((await uploadFile(f)).url);
                 } catch (err) {
                   toast.error((err as Error).message);
                 } finally {
                   setBusy(false);
+                  onUploadingChange?.(false);
                 }
               }}
             />

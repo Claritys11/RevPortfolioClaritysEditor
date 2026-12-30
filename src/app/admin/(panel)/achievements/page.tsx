@@ -7,9 +7,9 @@ export default async function AchievementsAdmin() {
   const snapshot = await getAchievementsSnapshot();
   const rows = snapshot.value;
   return (
-    <div className="grid gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="font-display text-4xl font-bold tracking-tight">Achievements <span className="meta">{rows.length}</span></h1>
+    <div className="grid grid-cols-1 gap-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Achievements <span className="meta">{rows.length}</span></h1>
         <Button asChild><Link href="/admin/achievements/new">New achievement</Link></Button>
       </div>
       <AchievementOrderList

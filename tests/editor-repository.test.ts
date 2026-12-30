@@ -289,3 +289,24 @@ describe("repository filesystem boundary", () => {
     expect(await readFile(path.join(root, "content", "site.json"), "utf8")).toContain("https://portfolio.example");
   });
 });
+
+it("accepts the converted certificate as a single WebP and rejects raw PDFs without writing them", async () => {
+  const { POST } = await import("@/app/api/admin/upload/certificate/route");
+  await makeRepo();
+  vi.stubEnv("PORT", "4317");
+  const host = "127.0.0.1:4317";
+  const upload = async (file: File) => {
+    const body = new FormData();
+    body.set("file", file);
+    return POST(new Request("http://" + host + "/api/admin/upload/certificate", {
+      method: "POST", headers: { host, origin: "http://" + host }, body,
+    }));
+  };
+  const pdf = new File([await readFile("tests/fixtures/certificate.pdf")], "certificate.pdf", { type: "application/pdf" });
+  expect((await upload(pdf)).status).toBe(415);
+  const webp = Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64");
+  const result = await upload(new File([webp], "certificate.webp", { type: "image/webp" }));
+  expect(result.status).toBe(201);
+  expect(await result.json()).toMatchObject({ imageUrl: expect.stringMatching(/certificate\.webp$/), documentUrl: null });
+  expect(await listAssets()).toHaveLength(1);
+});

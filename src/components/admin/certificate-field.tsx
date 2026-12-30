@@ -6,29 +6,33 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { editorAssetPreviewUrl, isPdfAssetUrl } from "@/lib/asset-preview";
+import { certificateWebp } from "@/lib/certificate-webp";
 
-/** Certificate image or PDF. A PDF keeps the original (documentUrl) and shows its rendered page 1. */
-export function CertificateField({ defaultImage, defaultDocument }: { defaultImage?: string | null; defaultDocument?: string | null }) {
+export function CertificateField({ defaultImage, defaultDocument, onBusy }: { onBusy: (busy: boolean) => void; defaultImage?: string | null; defaultDocument?: string | null }) {
   const [image, setImage] = useState(defaultImage ?? "");
-  const [doc, setDoc] = useState(defaultDocument ?? "");
+  const [doc, setDoc] = useState(isPdfAssetUrl(defaultDocument) ? defaultDocument ?? "" : "");
   const [busy, setBusy] = useState(false);
   const embedded = image.startsWith("data:");
 
   async function upload(file: File) {
     setBusy(true);
+    onBusy(true);
     try {
       const fd = new FormData();
-      fd.append("file", file);
+      const pdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+      fd.append("file", pdf ? await certificateWebp(file) : file);
       const res = await fetch("/api/admin/upload/certificate", { method: "POST", body: fd });
-      const json = await res.json();
+      if (res.status === 413) throw new Error("Upload too large. Choose a smaller image (up to 30 MB).");
+      const json = await res.json().catch(() => { throw new Error("Upload failed (HTTP " + res.status + "). Try again."); });
       if (!res.ok) throw new Error(json.error ?? "Upload failed");
       setImage(json.imageUrl);
       setDoc(json.documentUrl ?? "");
-      toast.success(json.documentUrl ? "PDF uploaded — preview generated from page 1" : "Image uploaded");
+      toast.success(pdf ? "Page 1 uploaded as WebP" : "Image uploaded");
     } catch (err) {
       toast.error((err as Error).message);
     } finally {
       setBusy(false);
+      onBusy(false);
     }
   }
 
@@ -44,7 +48,8 @@ export function CertificateField({ defaultImage, defaultDocument }: { defaultIma
           name={embedded ? undefined : "imageUrl"}
           value={embedded ? "" : image}
           placeholder={embedded ? "(embedded image — upload to replace)" : "Public website asset URL or https://…"}
-          onChange={(e) => setImage(e.target.value)}
+          readOnly={busy}
+          onChange={(e) => { setImage(e.target.value); setDoc(""); }}
         />
         {embedded && <input type="hidden" name="imageUrl" value={image} />}
         <Button type="button" variant="secondary" disabled={busy} asChild>
@@ -52,6 +57,7 @@ export function CertificateField({ defaultImage, defaultDocument }: { defaultIma
             {busy ? "Uploading…" : "Upload image / PDF"}
             <input
               type="file"
+              disabled={busy}
               accept="image/*,application/pdf,.pdf"
               className="sr-only"
               onChange={(e) => {

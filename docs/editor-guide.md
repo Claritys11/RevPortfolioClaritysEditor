@@ -51,16 +51,27 @@ To delete, use the row's Delete action and confirm. Deleting an article does not
 ## 4. Projects and achievements
 
 **Projects**
-- Open **Projects → New project** or select an existing row.
-- Fill title, category, description, image, project URL and comma-separated tags.
-- Save the project. The record is written to `content/projects.json`.
+- Open **Projects → New project** or select an existing row. New projects require **External** or **Internal**; legacy rows without a type may remain neutral until you choose one.
+- Add a short plain-text summary for cards/search. Use the RichEditor description for the longer case-study narrative; legacy descriptions remain plain text until edited, then are marked as HTML.
+- Choose **External** for commissioned work or outside collaborations. Its fields include client, engagement, and scope. Choose **Internal** for school, competition, organizational, team, personal, research, experiment, or open-source work; add context, objective, motivation, team, personal contributions, and achievements only where relevant.
+- Switching type changes the visible field group, not the saved values. Inactive metadata remains in the project JSON and is still public source data.
+- Technologies, deliverables, scope, contributions and achievements accept one item per line. Links and credits can be added or removed independently. Optional empty fields are omitted from public sections.
+- The description preview is rendered by the Editor's server sanitizer. Scripts, event handlers, unsafe protocols and unsupported embeds are removed before preview, matching the public rendering policy.
+- Fee and name fields are opt-in. The disclosure checkbox is not confidentiality: client, organization, team, credits and fee values are stored in the public Git source and history. Enter names or a fee only after publication is explicitly approved. A fee is saved only when both the disclosure and “Display fee publicly” are selected; there is no hidden-but-stored fee state.
+- Save writes the record to `content/projects.json` in the configured Portfolio worktree. Save does not commit, push or deploy. Existing ids, order, media, links, tags and descriptions are preserved when editing a legacy row unless you explicitly change them.
 
 **Achievements**
 - Open **Achievements → New achievement** or select an existing record.
-- Fill title, issuer, platform, date, description and proof score.
-- Upload a certificate image or PDF with the Certificate field.
+- Fill title, issuer, optional competition level, date, public description and proof score. A level puts the entry in Competitions.
+- Upload an image (up to 30 MB) or PDF (up to 100 MB). The browser converts page 1 to WebP and uploads only that image. Keep your original PDF locally.
 - Save. Change the list order in the Achievements page; use **Save order** when the order is correct.
 - Records are stored in `content/achievements.json`.
+
+### Blog
+
+Open **Blog → New post**. Add a title and date. The topic, location, card summary and cover are optional. Locations appear on both the card and the article. The editor builds a permanent URL from the first title and adds a number if it is already taken. You can change the title later without breaking links.
+
+**Save post** writes to `content/blog.json`. Drafts stay out of the blog pages and sitemap. The source repository still contains drafts, and uploaded files are public after deployment. Choose **Published on next deployment**, save and use the usual commit and push controls to release a post. The date controls sorting only.
 
 ## 5. Profile and appearance
 

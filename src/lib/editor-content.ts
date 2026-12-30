@@ -37,7 +37,7 @@ export type EditorAchievement = {
   id: string;
   title: string;
   issuer: string | null;
-  platform: string | null;
+  level?: string | null;
   description: string;
   imageUrl: string | null;
   date: string | null;

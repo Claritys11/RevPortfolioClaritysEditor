@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PROOF_SCORE_MAX } from "@/lib/achievements";
+import { COMPETITION_LEVELS, PROOF_SCORE_MAX } from "@/lib/achievements";
 import { normalizeMediaUrl } from "@/lib/json";
 
 const blankToNull = (v: unknown) => (v === undefined || (typeof v === "string" && v.trim() === "") ? null : v);
@@ -70,7 +70,7 @@ export const AchievementSchema = z.object({
   id,
   title: z.string().trim().min(1, "Title is required").max(300),
   issuer: optText(300),
-  platform: optText(120),
+  level: z.preprocess(blankToNull, z.enum(COMPETITION_LEVELS).nullable()),
   description: optText(5000),
   imageUrl: mediaUrl,
   date: dateField,

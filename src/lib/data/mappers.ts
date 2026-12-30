@@ -9,7 +9,7 @@ type Writeup = {
   tagsJson: unknown; attachmentsJson?: unknown; createdAt: Date; updatedAt: Date;
 };
 type Project = { id: string; title: string | null; description: string | null; imageUrl: string | null; projectUrl: string | null; category: string | null; tagsJson: unknown };
-type Achievement = { id: string; title: string | null; issuer: string | null; platform: string | null; description: string | null; imageUrl: string | null; date: Date | null; proofScore: number | null; documentUrl: string | null };
+type Achievement = { id: string; title: string | null; issuer: string | null; level?: string | null; description: string | null; imageUrl: string | null; date: Date | null; proofScore: number | null; documentUrl: string | null };
 type ProfileSettings = {
   displayName: string | null; alias: string | null; navbarBrandMode: string; navbarBrandName: string | null;
   email: string | null; websiteUrl: string | null; githubUrl: string | null; instagramUrl: string | null;
@@ -81,7 +81,7 @@ export function toAchievement(row: Achievement): AchievementItem {
     id: row.id,
     title: row.title?.trim() || "Untitled",
     issuer: row.issuer?.trim() || null,
-    platform: row.platform?.trim() || null,
+    level: row.level?.trim() || null,
     description: row.description?.trim() ?? "",
     imageUrl: normalizeMediaUrl(row.imageUrl),
     date: iso(row.date),

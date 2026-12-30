@@ -1,6 +1,11 @@
 import { PDFParse } from "pdf-parse";
+import { pathToFileURL } from "node:url";
+import { getPath } from "pdf-parse/worker";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 import { readProperty } from "@/lib/notion-import";
+
+// Next bundles the route without a sibling pdf.worker.mjs. Use the matching installed worker.
+pdfjs.GlobalWorkerOptions.workerSrc = pathToFileURL(getPath()).href;
 
 /**
  * PDF → writeup HTML that survives a round trip: lines are rebuilt from text positions (not the

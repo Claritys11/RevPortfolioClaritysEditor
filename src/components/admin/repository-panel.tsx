@@ -180,7 +180,7 @@ export function RepositoryPanel({ initial, content }: { initial: { root: string;
       <section className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="meta">working tree</h2>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" disabled={busy} onClick={fetchRemote}>Fetch remote</Button>
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={showDiff}>Show diff</Button>
             <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={inspect}>Run health check</Button>

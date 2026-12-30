@@ -146,3 +146,16 @@ describe("contentHealth", () => {
     expect(health.issues).toEqual([]);
   });
 });
+
+it("recognises first-party blog covers and inline photos, including drafts", async () => {
+  const root = await makeContentRepo();
+  await writeFile(path.join(root, "content/site.json"), JSON.stringify({ url: "https://portfolio.example", basePath: "/" }));
+  await writeFile(path.join(root, "content/blog.json"), JSON.stringify([{
+    slug: "one", cover: "https://portfolio.example/assets/uploads/orphan.png",
+    content: '<img src="/assets/uploads/missing-inline.png">', status: "draft",
+  }]));
+  const result = await contentHealth();
+  expect(result).toMatchObject({ ok: true, assets: { orphaned: [], missing: expect.arrayContaining([
+    { url: "/assets/uploads/missing-inline.png", sources: ["blog/one"] },
+  ]) } });
+});

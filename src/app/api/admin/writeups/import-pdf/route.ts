@@ -55,10 +55,6 @@ function getSummaryFromText(text: string): string {
     .slice(0, 260);
 }
 
-function isImagePath(filePath: string): boolean {
-  return /\.(png|jpe?g|gif|webp|svg)$/i.test(filePath);
-}
-
 function normalizeAssetKey(value: string): string {
   const withoutQuery = value.split(/[?#]/)[0] || value;
   const decoded = safeDecodeURIComponent(withoutQuery.replace(/\+/g, '%20'));
@@ -71,21 +67,6 @@ function safeDecodeURIComponent(value: string): string {
   } catch {
     return value;
   }
-}
-
-function resolveAssetUrl(src: string, assetUrls: Map<string, string>): string | null {
-  if (!src || /^(?:https?:|mailto:|#|data:)/i.test(src)) {
-    return null;
-  }
-
-  const normalized = normalizeAssetKey(src);
-  const baseName = normalizeAssetKey(path.basename(normalized));
-
-  return assetUrls.get(normalized) || assetUrls.get(baseName) || null;
-}
-
-async function uploadBufferAsset(fileName: string, buffer: Buffer): Promise<string> {
-  return (await writeAssetBuffer(path.basename(fileName), buffer)).url;
 }
 
 async function collectZipFiles(buffer: Buffer, depth = 0, prefix = ''): Promise<Map<string, ZipAsset>> {
@@ -105,7 +86,6 @@ async function collectZipFiles(buffer: Buffer, depth = 0, prefix = ''): Promise<
     }
 
     files.set(normalizeAssetKey(entryName), { name: entryName, buffer: entryBuffer });
-    files.set(normalizeAssetKey(path.basename(entryName)), { name: entryName, buffer: entryBuffer });
   }
 
   return files;
@@ -113,26 +93,45 @@ async function collectZipFiles(buffer: Buffer, depth = 0, prefix = ''): Promise<
 
 function chooseContentFile(files: Map<string, ZipAsset>): ZipAsset | null {
   const candidates = [...files.values()]
-    .filter((asset, index, list) => list.findIndex((item) => item.name === asset.name) === index)
     .filter((asset) => /\.(md|markdown|html?)$/i.test(asset.name))
     .sort((a, b) => b.buffer.length - a.buffer.length);
 
   return candidates[0] || null;
 }
 
-async function uploadZipImages(files: Map<string, ZipAsset>): Promise<{ urls: Map<string, string>; count: number }> {
-  const assetUrls = new Map<string, string>();
-  const uniqueAssets = [...files.values()]
-    .filter((asset, index, list) => list.findIndex((item) => item.name === asset.name) === index)
-    .filter((asset) => isImagePath(asset.name));
+class ImportInputError extends Error {}
 
-  for (const asset of uniqueAssets) {
-    const publicUrl = await uploadBufferAsset(asset.name, asset.buffer);
-    assetUrls.set(normalizeAssetKey(asset.name), publicUrl);
-    assetUrls.set(normalizeAssetKey(path.basename(asset.name)), publicUrl);
+async function localizeImages(doc: ImportedDocument, files: Map<string, ZipAsset>, page: string) {
+  // Resolve relative to the selected page before falling back to unique filenames.
+  const pattern = /(<img\b[^>]*?\s+src\s*=\s*["'])([^"']+)(["'][^>]*>)/gi;
+  const references = new Map<string, ZipAsset>();
+  for (const match of doc.content.matchAll(pattern)) {
+    const src = match[2];
+    if (/^(?:https?:|\/\/|data:|#)/i.test(src)) continue;
+    const key = normalizeAssetKey(src.replace(/&amp;/g, '&'));
+    const relative = path.posix.join(path.posix.dirname(normalizeAssetKey(page)), key);
+    let asset = files.get(relative) ?? files.get(key);
+    if (!asset) {
+      const matches = [...files.entries()].filter(([name]) => path.posix.basename(name) === path.posix.basename(key));
+      if (matches.length === 1) asset = matches[0][1];
+    }
+    if (!asset) throw new ImportInputError('Missing or ambiguous image: ' + src + '. Export the page with its images as a ZIP.');
+    if (!/\.(png|jpe?g|gif|webp|avif)$/i.test(asset.name)) {
+      throw new ImportInputError('Unsupported image: ' + asset.name + '. Convert it to PNG or WebP first.');
+    }
+    references.set(src, asset);
   }
 
-  return { urls: assetUrls, count: uniqueAssets.length };
+  const urls = new Map<ZipAsset, string>();
+  for (const asset of new Set(references.values())) {
+    urls.set(asset, (await writeAssetBuffer(path.posix.basename(asset.name), asset.buffer)).url);
+  }
+  doc.content = doc.content.replace(pattern, (original, before, src, after) => {
+    const asset = references.get(src);
+    return asset ? before + urls.get(asset) + after : original;
+  });
+  doc.assetCount = urls.size;
+  return doc;
 }
 
 function cleanNotionMarkdown(markdown: string): string {
@@ -140,14 +139,6 @@ function cleanNotionMarkdown(markdown: string): string {
     .replace(/^\s*\[[^\]]*]\(data:image\/[^)]+\)\s*$/gim, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
-}
-
-function replaceMarkdownImageLinks(markdown: string, assetUrls: Map<string, string>): string {
-  return markdown.replace(/!\[([^\]]*)]\(([^)]+)\)/g, (match, alt: string, src: string) => {
-    const cleanSrc = src.trim().replace(/^<|>$/g, '');
-    const uploadedUrl = resolveAssetUrl(cleanSrc, assetUrls);
-    return uploadedUrl ? `![${alt}](${uploadedUrl})` : match;
-  });
 }
 
 function extractHtmlTitle(html: string, fallback: string): string {
@@ -168,13 +159,6 @@ function extractHtmlBody(html: string): string {
     .trim();
 }
 
-function replaceHtmlImageLinks(html: string, assetUrls: Map<string, string>): string {
-  return html.replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi, (match, before: string, src: string, after: string) => {
-    const uploadedUrl = resolveAssetUrl(src, assetUrls);
-    return uploadedUrl ? `${before}${uploadedUrl}${after}` : match;
-  });
-}
-
 async function importPdf(_file: File, buffer: Buffer): Promise<ImportedDocument> {
   const doc = await importPdfDocument(buffer, { storeImage: async (name, png) => (await writeAssetBuffer(name, png)).url });
   const date = doc.date && !Number.isNaN(Date.parse(doc.date)) ? new Date(doc.date).toISOString().slice(0, 10) : undefined;
@@ -192,10 +176,9 @@ async function importPdf(_file: File, buffer: Buffer): Promise<ImportedDocument>
   };
 }
 
-async function importNotionMarkdown(rawContent: string, fileName: string, assetUrls: Map<string, string>, assetCount: number): Promise<ImportedDocument> {
+async function importNotionMarkdown(rawContent: string, fileName: string): Promise<ImportedDocument> {
   const page = prepareNotionMarkdown(cleanNotionMarkdown(rawContent), fileName);
-  const markdown = replaceMarkdownImageLinks(page.body, assetUrls);
-  const html = String(await marked.parse(markdown, { gfm: true, breaks: false }));
+  const html = String(await marked.parse(page.body, { gfm: true, breaks: false }));
   return {
     title: page.title,
     summary: page.summary,
@@ -206,7 +189,7 @@ async function importNotionMarkdown(rawContent: string, fileName: string, assetU
     date: page.date,
     tags: page.tags,
     flag: page.flag,
-    assetCount,
+    assetCount: 0,
     sourceType: 'notion',
   };
 }
@@ -216,28 +199,27 @@ async function importNotionZip(file: File, buffer: Buffer): Promise<ImportedDocu
   const contentFile = chooseContentFile(files);
 
   if (!contentFile) {
-    throw new Error('No Markdown or HTML file was found in this Notion export.');
+    throw new ImportInputError('No Markdown or HTML file was found in this Notion export.');
   }
 
-  const uploadedAssets = await uploadZipImages(files);
-  const assetUrls = uploadedAssets.urls;
   const rawContent = contentFile.buffer.toString('utf8');
   const isMarkdown = /\.(md|markdown)$/i.test(contentFile.name);
 
   if (isMarkdown) {
-    return importNotionMarkdown(rawContent, contentFile.name.split('/').pop() ?? file.name, assetUrls, uploadedAssets.count);
+    const doc = await importNotionMarkdown(rawContent, path.posix.basename(contentFile.name));
+    return localizeImages(doc, files, contentFile.name);
   }
 
-  const body = replaceHtmlImageLinks(extractHtmlBody(rawContent), assetUrls);
+  const body = extractHtmlBody(rawContent);
   const plainText = stripHtml(body);
 
-  return {
+  return localizeImages({
     title: extractHtmlTitle(rawContent, file.name),
     summary: getSummaryFromText(plainText),
     content: body,
-    assetCount: uploadedAssets.count,
+
     sourceType: 'notion',
-  };
+  }, files, contentFile.name);
 }
 
 export async function POST(req: NextRequest) {
@@ -271,13 +253,13 @@ export async function POST(req: NextRequest) {
   try {
     const buffer = Buffer.from(await file.arrayBuffer());
     const imported = isMarkdown
-      ? await importNotionMarkdown(buffer.toString('utf8'), file.name, new Map(), 0)
+      ? await importNotionMarkdown(buffer.toString('utf8'), file.name)
       : isZip
         ? await importNotionZip(file, buffer)
         : await importPdf(file, buffer);
     return NextResponse.json({ ...imported, content: await normalizeLegacyHtml(imported.content) });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to import this file.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: error instanceof ImportInputError ? 422 : 500 });
   }
 }

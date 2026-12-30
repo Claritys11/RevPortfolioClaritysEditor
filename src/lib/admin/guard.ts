@@ -9,10 +9,20 @@ export async function requireAdmin() {
   return { username: "local" };
 }
 
+const DEFAULT_EDITOR_PORT = 4317;
+
+function allowedLocalHosts(): Set<string> {
+  const configuredPort = Number(process.env.PORT);
+  const port = Number.isInteger(configuredPort) && configuredPort >= 1 && configuredPort <= 65535
+    ? configuredPort
+    : DEFAULT_EDITOR_PORT;
+  return new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+}
+
 export function requireAdminApi(request: Request): Response | null {
   const host = request.headers.get("host")?.toLowerCase() ?? "";
   const origin = request.headers.get("origin");
-  const allowedHosts = new Set(["127.0.0.1:4317", "localhost:4317"]);
+  const allowedHosts = allowedLocalHosts();
   if (!allowedHosts.has(host)) return Response.json({ error: "Local editor host only." }, { status: 403 });
   if (!origin) return Response.json({ error: "Origin header required." }, { status: 403 });
   try {
@@ -29,7 +39,7 @@ export function requireAdminApi(request: Request): Response | null {
 /** Same-origin read access for image/document previews requested by native browser elements. */
 export function requireAdminReadApi(request: Request): Response | null {
   const host = request.headers.get("host")?.toLowerCase() ?? "";
-  const allowedHosts = new Set(["127.0.0.1:4317", "localhost:4317"]);
+  const allowedHosts = allowedLocalHosts();
   if (!allowedHosts.has(host)) return Response.json({ error: "Local editor host only." }, { status: 403 });
 
   const origin = request.headers.get("origin");

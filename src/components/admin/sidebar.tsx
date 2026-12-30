@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -7,6 +8,7 @@ import { cn } from "@/lib/utils";
 const ITEMS = [
   ["/admin", "Dashboard"],
   ["/admin/writeups", "Writeups"],
+  ["/admin/blog", "Blog"],
   ["/admin/projects", "Projects"],
   ["/admin/achievements", "Achievements"],
   ["/admin/profile", "Profile"],
@@ -19,6 +21,17 @@ const ITEMS = [
 export function Sidebar({ username }: { username: string }) {
   const pathname = usePathname();
   const router = useRouter();
+  const activeTab = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    const tab = activeTab.current;
+    const nav = tab?.parentElement;
+    if (!tab || !nav || nav.scrollWidth <= nav.clientWidth) return;
+    // Center the current mobile tab without scrolling the page vertically.
+    nav.scrollLeft += tab.getBoundingClientRect().left - nav.getBoundingClientRect().left
+      - (nav.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname]);
+
   return (
     <aside className="flex flex-col gap-1 border-b border-border p-4 md:sticky md:top-0 md:h-svh md:w-56 md:border-r md:border-b-0">
       <Link href="/" className="mb-6 font-display text-lg font-semibold">
@@ -31,6 +44,8 @@ export function Sidebar({ username }: { username: string }) {
             <Link
               key={href}
               href={href}
+              ref={active ? activeTab : undefined}
+              aria-current={active ? "page" : undefined}
               className={cn("rounded-md px-3 py-2 text-sm whitespace-nowrap", active ? "bg-secondary text-foreground" : "text-muted-foreground hover:text-foreground")}
             >
               {label}

@@ -4,6 +4,7 @@ import path from "node:path";
 import { readdir, stat } from "node:fs/promises";
 import { repoPath, readRepoJson, readRepoText } from "@/lib/editor-repository";
 import { parseArticleFile, type EditorAchievement, type EditorProfile, type EditorProject } from "@/lib/editor-content";
+import type { BlogPost } from "@/lib/blog";
 import { formatBytes } from "@/lib/format";
 
 const WRITEUPS_DIR = "content/writeups";
@@ -64,7 +65,14 @@ export async function contentHealth(): Promise<ContentHealth> {
     const references = new Map<string, Reference>();
     let external = 0;
     let unmanaged = 0;
-    const noteExternal = (url: string | null | undefined) => {
+    const site = await readRepoJson<{ url: string; basePath: string }>("content/site.json").catch(() => null);
+    const localPrefix = site?.url && site.url.replace(/\/$/, "") + (site.basePath || "/").replace(/\/$/, "") + UPLOADS_PREFIX;
+    const noteAsset = (url: string | null | undefined, source: string) => {
+      if (url && localPrefix && url.startsWith(localPrefix)) {
+        collect(references, UPLOADS_PREFIX + url.slice(localPrefix.length), source);
+        return;
+      }
+      collect(references, url, source);
       if (url && isExternal(url.trim())) external += 1;
     };
 
@@ -80,31 +88,32 @@ export async function contentHealth(): Promise<ContentHealth> {
       else draft += 1;
       const source = `writeups/${article.slug}`;
       for (const attachment of article.attachments) {
-        collect(references, attachment.url, source);
-        noteExternal(attachment.url);
+        noteAsset(attachment.url, source);
       }
       collectFromBody(references, article.content, source);
     }
 
+    const posts = await readRepoJson<BlogPost[]>("content/blog.json").catch(() => []);
+    for (const post of posts) {
+      noteAsset(post.cover, `blog/${post.slug}`);
+      collectFromBody(references, post.content, `blog/${post.slug}`);
+    }
+
     const projects = await readRepoJson<EditorProject[]>("content/projects.json").catch(() => [] as EditorProject[]);
     for (const project of projects ?? []) {
-      collect(references, project.imageUrl, `projects/${project.id}`);
-      noteExternal(project.imageUrl);
+      noteAsset(project.imageUrl, `projects/${project.id}`);
     }
 
     const achievements = await readRepoJson<EditorAchievement[]>("content/achievements.json").catch(() => [] as EditorAchievement[]);
     for (const achievement of achievements ?? []) {
       const source = `achievements/${achievement.id}`;
-      collect(references, achievement.imageUrl, source);
-      collect(references, achievement.documentUrl, source);
-      noteExternal(achievement.imageUrl);
-      noteExternal(achievement.documentUrl);
+      noteAsset(achievement.imageUrl, source);
+      noteAsset(achievement.documentUrl, source);
     }
 
     const profile = await readRepoJson<EditorProfile>("content/profile.json").catch(() => null);
     if (profile) {
-      collect(references, profile.profileImageUrl, "profile");
-      noteExternal(profile.profileImageUrl);
+      noteAsset(profile.profileImageUrl, "profile");
     }
 
     // Inventory of files actually present in the managed uploads directory.
